@@ -211,6 +211,24 @@ test('the visibility check sends the same filter the product list page sends, as
   assert.equal(Object.values(search.variables).includes('safety-signs/exit-signs'), true);
 });
 
+// ACCS refuses an operation with too many root fields (MAX_ROOT_FIELDS_LIMIT): measured on one
+// tenant, 30 searches in one operation succeed and 33 fail. So the check goes in requests of 25.
+test('a menu of many categories asks in requests of at most 25 searches, and reads every answer', async () => {
+  const many = Array.from({ length: 60 }, (_, i) => ({
+    id: String(100 + i), name: `Category ${i}`, level: 2, parentId: '2', position: i, urlPath: `category-${i}`, roles: ['active', 'show_in_menu'], children: [],
+  }));
+  const { document, block } = setup('<li>Commerce: All</li>');
+  const { fetchGraphQl, calls } = fakeFetch({ categories: many, empty: ['category-3', 'category-59'] });
+  await buildCatalogMenu(block, fetchGraphQl, quietLogger().logger);
+
+  const searches = calls.slice(1).map((call) => (call.query.match(/productSearch\(/g) || []).length);
+  assert.deepEqual(searches, [25, 25, 10]);
+  const shown = topLevel(document);
+  assert.equal(shown.length, 60);
+  assert.ok(!shown.includes('Category 3') && !shown.includes('Category 59'));
+  assert.ok(shown.includes('Category 58'));
+});
+
 test('when Catalog Service cannot be reached the nav still renders: bare lines go, named lines stay as text', async () => {
   const { document, block } = setup('<li>Commerce: All</li><li>Commerce: Safety Signs</li>');
   const log = quietLogger();

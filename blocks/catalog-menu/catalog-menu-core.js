@@ -193,15 +193,31 @@ function prune(nodes, checked, visible) {
       || node.children.some((child) => checked.has(child.id)));
 }
 
-/** One search request for every category the lines draw, whatever its depth. */
+/**
+ * Searches per request. ACCS refuses an operation with too many root fields
+ * (MAX_ROOT_FIELDS_LIMIT): measured on one tenant, 30 succeed and 33 fail.
+ */
+const SEARCHES_PER_REQUEST = 25;
+
+/** The categories that have a product the shopper can see, asked in requests of at most 25. */
+async function visibleIds(nodes, fetchGraphQl) {
+  const batches = [];
+  for (let i = 0; i < nodes.length; i += SEARCHES_PER_REQUEST) {
+    batches.push(nodes.slice(i, i + SEARCHES_PER_REQUEST));
+  }
+  const answers = await Promise.all(batches.map(async (batch) => {
+    const { query, variables } = visibilityQuery(batch.map((n) => n.urlPath));
+    const data = await runQuery(fetchGraphQl, query, variables);
+    return batch.filter((_, i) => (data[`c${i}`]?.total_count ?? 0) > 0);
+  }));
+  return new Set(answers.flat().map((n) => n.id));
+}
+
+/** Every category the lines draw, whatever its depth, checked for products the shopper can see. */
 async function keepVisible(tree, lines, fetchGraphQl) {
   const nodes = drawnNodes(tree, lines);
   if (nodes.length === 0) return tree;
-  const { query, variables } = visibilityQuery(nodes.map((n) => n.urlPath));
-  const data = await runQuery(fetchGraphQl, query, variables);
-  const visible = new Set(nodes
-    .filter((_, i) => (data[`c${i}`]?.total_count ?? 0) > 0)
-    .map((n) => n.id));
+  const visible = await visibleIds(nodes, fetchGraphQl);
   return prune(tree, new Set(nodes.map((n) => n.id)), visible);
 }
 
