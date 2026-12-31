@@ -1,0 +1,11 @@
+{
+  "name": "demo-builder-block-library",
+  "private": true,
+  "version": "1.0.0-beta.3",
+  "description": "Optional Edge Delivery Services blocks that Demo Builder can copy into a storefront",
+  "type": "module",
+  "license": "Apache-2.0",
+  "devDependencies": {
+    "jsdom": "26.1.0"
+  }
+}
